@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="0.78" android:scaleY="0.78" android:pivotX="54" android:pivotY="52">
+    <!-- The president card: crowned, in front of two backs. -->
+    <group android:rotation="-15" android:pivotX="54" android:pivotY="84">
+    <path android:pathData="M39,42 H69 Q73,42 73,46 V80 Q73,84 69,84 H39 Q35,84 35,80 V46 Q35,42 39,42 Z" android:fillColor="#FF2B6EA6" android:strokeColor="#FF1C1613" android:strokeWidth="3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    </group>
+    <group android:rotation="15" android:pivotX="54" android:pivotY="84">
+    <path android:pathData="M39,42 H69 Q73,42 73,46 V80 Q73,84 69,84 H39 Q35,84 35,80 V46 Q35,42 39,42 Z" android:fillColor="#FFC8392B" android:strokeColor="#FF1C1613" android:strokeWidth="3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    </group>
+    <path android:pathData="M39,42 H69 Q73,42 73,46 V80 Q73,84 69,84 H39 Q35,84 35,80 V46 Q35,42 39,42 Z" android:fillColor="#FFFBF4E2" android:strokeColor="#FF1C1613" android:strokeWidth="3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path android:pathData="M54,51 C62,58 67,62 67,67.5 A6.2,6.2 0 0 1 56,71.5 L58.5,78 H49.5 L52,71.5 A6.2,6.2 0 0 1 41,67.5 C41,62 46,58 54,51 Z" android:fillColor="#FF1C1613" />
+    <path android:pathData="M37,43 L32,24 L44,32 L54,19 L64,32 L76,24 L71,43 Q54,38 37,43 Z" android:fillColor="#FFFFC93C" android:strokeColor="#FF1C1613" android:strokeWidth="3" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path android:pathData="M54,33.5 m-2.6,0 a2.6,2.6 0 1 0 5.2,0 a2.6,2.6 0 1 0 -5.2,0" android:fillColor="#FFC8392B" />
+    </group>
+</vector>
