@@ -2,6 +2,10 @@
 
 O jogo de cartas Presidente numa mesa de boteco, para Android. Joga-se sozinho contra o computador ou online com até seis pessoas, em português ou inglês. Irmão do Bluff Harbour: mesma estrutura, outro jogo.
 
+**[Baixar o APK](https://github.com/VeigaPunk/boteco-presidente/releases/latest)** (Android 8 ou mais novo). Abra o arquivo no celular e permita instalar desta fonte.
+
+*Presidente, the Brazilian card game, for Android: solo or online for up to six, in Portuguese and English. Download the APK from the link above.*
+
 ## Regras
 
 - Um baralho de 52 cartas, de 3 a 6 jogadores. Ordem: 3 4 5 6 7 8 9 10 J Q K A 2. Naipe não conta.
