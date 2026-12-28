@@ -19,10 +19,16 @@ const code = await until('app-room.txt', 2400, () => {
   if (stopped()) throw new Error('stopped before the app opened a lobby');
   return existsSync(join(dir, 'app-room.txt')) && readFileSync(join(dir, 'app-room.txt'), 'utf8').trim();
 });
-const browser = await chromium.launch({ channel: 'chrome' });
+const browser = await chromium.launch({
+  channel: 'chrome',
+  // Offer real host addresses instead of mDNS names, so the simulator's WebKit can reach this player directly.
+  args: ['--disable-features=WebRtcHideLocalIpsWithMdns', '--allow-loopback-in-peer-connection'],
+});
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 540 }, locale: 'en-US' });
   page.on('pageerror', e => console.log('page error:', e.message));
+  page.on('console', m => console.log(`${m.type()}: ${m.text()}`));
+  page.on('websocket', w => { console.log('socket:', w.url()); w.on('close', () => console.log('socket closed')); });
   await page.goto(`${url}?room=${code}`);
   await page.fill('#join-name', 'ChromeGuest');
   await page.click('#join-go');
@@ -36,4 +42,10 @@ try {
   await page.screenshot({ path: join(dir, 'guest-table.png') });
   writeFileSync(join(dir, 'guest-dealt.txt'), String(cards));
   await until('stop', 600, stopped).catch(() => {});
+} catch (e) {
+  for (const page of browser.contexts().flatMap(c => c.pages())) {
+    console.log('the page read:', await page.evaluate(() => document.body.innerText).catch(String));
+    await page.screenshot({ path: join(dir, 'guest-failed.png') }).catch(() => {});
+  }
+  throw e;
 } finally { await browser.close(); }

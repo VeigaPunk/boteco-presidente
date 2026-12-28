@@ -74,7 +74,8 @@ final class BotecoPresidenteUITests: XCTestCase {
         settle(2)
         shot("05-second-hand")
 
-        try waitForButton(app, "Table menu", timeout: 10).tap()
+        try require("the Table menu button", 10) { menuButton(app).exists }
+        menuButton(app).tap()
         try require("the table menu", 10) { shows(app, "The table waits") }
         settle(1)
         shot("06-table-menu")
@@ -176,6 +177,12 @@ final class BotecoPresidenteUITests: XCTestCase {
     @MainActor
     private func button(_ app: XCUIApplication, _ label: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+    }
+
+    /// The three lines in the HUD's corner. A button with aria-haspopup reaches the tests as another type than a plain one.
+    @MainActor
+    private func menuButton(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label ==[c] %@", "Table menu")).firstMatch
     }
 
     @MainActor
