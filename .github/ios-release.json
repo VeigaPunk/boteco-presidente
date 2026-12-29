@@ -1,0 +1,9 @@
+{
+  "tag": "v1.0.0",
+  "title": "Boteco Presidente 1.0.0",
+  "file": "boteco-presidente-1.0.0.ipa",
+  "run": 52387091403,
+  "artifact": "boteco-presidente-ipa",
+  "sha256": "e7c9788b85643978536fb0218787f6de10baca019db1116fd1f6893bd0f8169a",
+  "notes": "## iPhone\n\n`boteco-presidente-1.0.0.ipa` é a versão para iPhone e iPad, a partir do iOS 16.0. Instale com SideStore, AltStore ou Sideloadly, que assinam o app com o seu próprio Apple ID; com um Apple ID gratuito, é preciso renovar a cada 7 dias. Foi testada no simulador de iPhone, ainda não em um iPhone de verdade.\n\n*`boteco-presidente-1.0.0.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.*\n\nSHA-256: `e7c9788b85643978536fb0218787f6de10baca019db1116fd1f6893bd0f8169a`\n"
+}
