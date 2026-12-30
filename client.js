@@ -40,6 +40,7 @@ setFamily(settings.family);
 
 // ---------- words ----------
 setLang(store.get('lang', /^pt/i.test(navigator.language || '') ? 'pt' : 'en'));
+try { globalThis.BotecoHost?.setLang?.(lang); } catch { /* bridge without setLang */ }
 document.documentElement.lang = lang === 'pt' ? 'pt-BR' : 'en';
 for (const el of document.querySelectorAll('[data-t]')) el.textContent = t(el.dataset.t);
 for (const el of document.querySelectorAll('[data-a]')) el.setAttribute('aria-label', t(el.dataset.a));
@@ -108,7 +109,7 @@ const plates = new SeatPlates($('seats'));
 const hand = new Hand($('hand'), tapCard);
 const pile = new Pile($('pile'));
 audio.setMuted(store.get('muted', false));
-const syncMute = () => { const m = audio.isMuted(); $('mute').classList.toggle('off', m); $('mute').setAttribute('aria-label', t(m ? 'sound.off' : 'sound.on')); };
+const syncMute = () => { const m = audio.isMuted(); $('mute').classList.toggle('off', m); $('mute').setAttribute('aria-pressed', String(!m)); };
 syncMute();
 const ost = createMusicPlayer({ mount: $('music'), store });
 ost.setMuted(audio.isMuted());
@@ -228,6 +229,7 @@ function setOverlay(o) {
     $('tm-note').textContent = t(`menu.${k}.n`); $('tm-leave').textContent = t(k === 'host' ? 'menu.close' : 'menu.leave');
     (was === 'help' ? $('tm-how') : $('tm-back')).focus({ preventScroll: true });
   } else if (o === 'help') $('how-back').focus({ preventScroll: true });
+  else if (was) $('btn-menu').focus({ preventScroll: true });
 }
 function openMenu() { if (screen === 'table' && !introOpen) setOverlay('menu'); }
 function leaveTable() {
@@ -472,7 +474,8 @@ function row(i, place, delta) {
   return li;
 }
 function paintStandings() {
-  const v = view, el = $('standings'), show = v.phase === 'handover' && performance.now() >= panelAt;
+  const v = view, el = $('standings'), done = Array.isArray(v.finish) && v.finish.length === v.seats.length && v.finish.every(i => Number.isInteger(i) && v.seats[i]);
+  const show = v.phase === 'handover' && done && performance.now() >= panelAt;
   if (!show) { setHidden(el, true); el.key = ''; return; }
   setText($('btn-continue'), t(v.ready ? 'btn.waiting' : 'btn.next')); setDisabled($('btn-continue'), v.ready);
   if (el.key === v.round) return;
@@ -499,10 +502,17 @@ function announceTurn() { $('sr').textContent = `${t('sr.turn')} ${hintText()} $
 
 // ---------- first table ----------
 // The first match is dealt under a short card with the rules that matter at once; the table waits until it is closed.
-function openIntro() { introOpen = true; $('intro').hidden = false; $('callout').hidden = true; paintChoices(); $('intro-go').focus({ preventScroll: true }); }
+function openIntro() {
+  introOpen = true; $('intro').hidden = false; $('callout').hidden = true; paintChoices();
+  for (const id of ['hand', 'bar', 'hud', 'standings']) $(id).inert = true;
+  $('intro-go').focus({ preventScroll: true });
+}
 function closeIntro() {
   if (!introOpen) return;
+  const from = $('intro').contains(document.activeElement);
   introOpen = false; introDone = true; $('intro').hidden = true; store.set('intro', 1);
+  for (const id of ['hand', 'bar', 'hud', 'standings']) $(id).inert = false;
+  if (from) $('btn-menu').focus({ preventScroll: true }); // the card took the focus with it
 }
 
 // ---------- choices shared by the setup screen, the first-table card and the lobby ----------
@@ -568,7 +578,9 @@ function paintSetup() {
 // ---------- result ----------
 function showResult() {
   if (screen !== 'table' || view?.phase !== 'over') return;
-  const v = view, n = v.seats.length, me = v.seats[v.you], win = v.result === 'win', champion = nameOf(v.winner);
+  const v = view, n = v.seats.length;
+  if (!Array.isArray(v.ranking) || v.ranking.length !== n || !v.ranking.every(i => Number.isInteger(i) && v.seats[i])) return;
+  const me = v.seats[v.you], win = v.result === 'win', champion = nameOf(v.winner);
   // The personal record counts solo matches only.
   if (!inRoom()) {
     record.games++; record.pres += me.presidencies;
@@ -592,7 +604,7 @@ function showRecord() {
 
 // ---------- online tables ----------
 const roomParam = new URLSearchParams(location.search).get('room');
-let roomCode = null, roomNet = null, seenDeal = 0, clock = null, joinAttempt = 0, noticeRetry = null;
+let roomCode = null, roomNet = null, seenDeal = 0, clock = null, joinAttempt = 0, noticeRetry = null, joining = false;
 const savedName = () => cleanName(store.get('name', ''), '');
 
 // A worker timer keeps firing at 10 Hz in a background tab, where page timers are throttled; the host still derives
@@ -614,6 +626,7 @@ function stopClock() { if (clock) { clock.stop(); clock = null; } }
 
 // Ends any room session (closing it for guests when hosting) and returns to solo.
 function leaveRoom() {
+  joining = false;
   if (!inRoom()) return;
   const r = session.room;
   r.onChange = null;
@@ -639,23 +652,29 @@ function showNotice(title, text, retry = null) {
 
 async function createLobby() {
   leaveRoom();
+  const attempt = ++joinAttempt;
   const room = createHost({ L, hostName: savedName() || t('lobby.host'), settings: cleanSettings(store.get('lobby', null), cleanSettings(settings)), now: () => performance.now(), random: mulberry(freshSeed()) });
   session = hostSession(room); seenDeal = 0; roomCode = null;
   room.onChange = onRoom;
   startClock(() => room.pump());
   showLobby();
+  joining = true;
   try {
     const net = await hostRoom({ attach: ch => room.attach(ch), onTrouble: x => console.debug('lobby: ' + x) });
-    if (session.room !== room) { net.close(); return; }
+    if (attempt !== joinAttempt || session.room !== room) { net.close(); return; }
     roomNet = net; roomCode = net.code;
     paintLobby();
     $('invite-copy').focus();
   } catch (e) {
-    if (session.room !== room) return;
+    if (attempt !== joinAttempt || session.room !== room) return;
     leaveRoom();
     showNotice(t('notice.noLobby'), t(failureKey(e, 'host')), createLobby);
+  } finally {
+    if (attempt === joinAttempt) joining = false;
   }
 }
+
+const busy = b => { for (const id of ['join-go', 'join-name', 'join-input']) $(id).disabled = b; };
 
 async function joinLobby() {
   const r = parseRoomCode($('join-input').value);
@@ -673,8 +692,8 @@ async function joinLobby() {
   leaveRoom();
   const attempt = ++joinAttempt, saved = store.get('room', null);
   const resume = saved && saved.code === code && typeof saved.secret === 'string' ? saved.secret : undefined;
-  const busy = b => { for (const id of ['join-go', 'join-name', 'join-input']) $(id).disabled = b; };
   busy(true); $('join-status').textContent = t('join.going');
+  joining = true;
   let room = null;
   try {
     const ch = await joinRoom({ code, onText: x => room?.receive(x), onClose: () => room?.dropped() });
@@ -686,7 +705,7 @@ async function joinLobby() {
     room.start();
   } catch (e) {
     if (attempt === joinAttempt) showNotice(t('notice.noJoin'), t(failureKey(e, 'guest')), () => { showJoin(code); joinLobby(); });
-  } finally { busy(false); }
+  } finally { if (attempt === joinAttempt) { joining = false; busy(false); } }
 }
 
 // Host and guest rooms call this whenever something changed.
@@ -707,13 +726,25 @@ function onRoom() {
   else paintLobby();
 }
 function roomEnded(r) {
-  // A guest whose own network dropped sees the same close as a host leaving; its seat stays saved so the code rejoins.
-  const reason = r.reason, offline = navigator.onLine === false;
-  if ((reason === 'host-left' || reason === 'closed') && !offline) store.set('room', null);
+  // Only an explicit close by the host forfeits the saved seat; a dropped link keeps its secret so retry can rejoin.
+  const reason = r.reason, offline = navigator.onLine === false, code = roomCode;
+  const closed = reason === 'host-left' || reason === 'closed';
+  if (closed) store.set('room', null);
   leaveRoom();
-  const known = { full: ['notice.full', 'notice.full.d'], replaced: ['notice.replaced', 'notice.replaced.d'], version: ['notice.version', 'notice.version.d'], lost: ['notice.noJoin', 'notice.lost.d'] };
-  const [a, b] = known[reason] || (offline ? ['notice.offline', 'notice.offline.d'] : ['notice.left', 'notice.left.d']);
-  showNotice(t(a), t(b));
+  const known = {
+    full: ['notice.full', 'notice.full.d'], replaced: ['notice.replaced', 'notice.replaced.d'], version: ['notice.version', 'notice.version.d'],
+    closed: ['notice.left', 'notice.left.d'], 'host-left': ['notice.left', 'notice.left.d'],
+    lost: ['notice.noJoin', 'notice.lost.d'], dropped: ['notice.reconnect', 'notice.reconnect.d'], timeout: ['notice.reconnect', 'notice.reconnect.d'],
+  };
+  const noRejoin = closed || reason === 'full' || reason === 'replaced' || reason === 'version';
+  const showOffline = offline && !noRejoin;
+  const [a, b] = showOffline ? ['notice.offline', 'notice.offline.d'] : known[reason] || ['notice.left', 'notice.left.d'];
+  let retry = null;
+  if (code && !noRejoin) {
+    if (showOffline) retry = () => showJoin(code);
+    else if (reason === 'lost' || reason === 'dropped' || reason === 'timeout') retry = () => { showJoin(code); joinLobby(); };
+  }
+  showNotice(t(a), t(b), retry);
 }
 
 function showLobby() {
@@ -795,9 +826,11 @@ async function shareInvite() {
 }
 function showJoin(code = '') {
   $('join-input').value = code; $('join-name').value = savedName(); $('join-status').textContent = '';
+  busy(false);
   $('join-input').removeAttribute('aria-invalid');
   setScreen('join');
   (code && !savedName() ? $('join-name') : $('join-input')).focus();
+  if (code && savedName()) $('join-input').select(); // typing another code replaces it
 }
 
 // ---------- buttons ----------
@@ -810,9 +843,14 @@ on('start', startTable); on('resume', resumeTable); on('btn-lobby', createLobby)
 on('btn-setup', () => { showSetup(); $('setup-go').focus({ preventScroll: true }); }); on('setup-go', startTable); on('setup-back', () => { setScreen('title'); focusTitle(); });
 on('btn-how', () => { setScreen('howto'); $('how-back').focus({ preventScroll: true }); });
 on('how-back', () => { if (overlay) setOverlay('menu'); else { setScreen('title'); focusTitle(); } });
-on('btn-lang', () => { store.set('lang', lang === 'pt' ? 'en' : 'pt'); location.reload(); });
+on('btn-lang', () => {
+  const next = lang === 'pt' ? 'en' : 'pt';
+  store.set('lang', next);
+  try { globalThis.BotecoHost?.setLang?.(next); } catch { /* bridge without setLang */ }
+  location.reload();
+});
 on('again', () => { if (session.kind === 'host') session.room.deal(); else startTable(); });
-on('res-setup', showSetup); on('res-title-btn', toTitle); on('res-lobby', () => { if (session.kind === 'host') session.room.toLobby(); });
+on('res-setup', () => { showSetup(); $('setup-go').focus({ preventScroll: true }); }); on('res-title-btn', toTitle); on('res-lobby', () => { if (session.kind === 'host') session.room.toLobby(); });
 $('bots-down').addEventListener('click', () => stepBots(-1)); $('bots-up').addEventListener('click', () => stepBots(1));
 $('lobby-name').addEventListener('change', commitName);
 on('invite-copy', copyInvite); on('invite-share', shareInvite);
@@ -882,7 +920,7 @@ function frame(now) {
 window.__omGame = {
   getState: () => ({ screen, overlay, phase: view?.phase ?? null, result: view?.result ?? null, view: view ? JSON.parse(JSON.stringify(view)) : null }),
   // Room status: no hands, no secrets.
-  getRoom: () => (inRoom() ? { kind: session.kind, code: roomCode, deal: seenDeal, status: session.kind === 'guest' ? session.room.status : session.room.mode, lobby: session.kind === 'host' ? session.room.lobby() : session.room.lobby } : { kind: 'solo' }),
+  getRoom: () => (inRoom() ? { kind: session.kind, code: roomCode, deal: seenDeal, pending: joining, status: session.kind === 'guest' ? session.room.status : session.room.mode, lobby: session.kind === 'host' ? session.room.lobby() : session.room.lobby } : { kind: 'solo', pending: joining }),
   // The Android app's Back button: true when the page took the step itself.
   back: goBack,
   sendAction: send,

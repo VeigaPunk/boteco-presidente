@@ -346,7 +346,10 @@ export function sanitizeView(v) {
     return o;
   });
   const seatsList = a => [...new Set(ints(a, 0, n - 1, n))];
-  const ranking = Array.isArray(v.ranking) ? seatsList(v.ranking) : null;
+  const finish = seatsList(v.finish), ranking = Array.isArray(v.ranking) ? seatsList(v.ranking) : null;
+  // seatsList keeps n distinct indices in 0..n-1 only when all seats are there (a permutation).
+  if ((v.phase === 'handover' || v.phase === 'over') && finish.length !== n) return null;
+  if (v.phase === 'over' && (!ranking || ranking.length !== n)) return null;
   return {
     selfId: str(v.selfId, 40), you: isInt(v.you, -1, n - 1) ? v.you : -1,
     phase: v.phase, round: isInt(v.round, 0, BIG) ? v.round : 0, tick: isInt(v.tick, 0, BIG) ? v.tick : 0,
@@ -355,7 +358,7 @@ export function sanitizeView(v) {
     clearing: v.clearing === true, reversed: v.reversed === true, mustOpen: v.mustOpen === true,
     exchange, owed: isInt(v.owed, 0, 2) ? v.owed : 0,
     turnEndsAt: isInt(v.turnEndsAt, 0, BIG) ? v.turnEndsAt : 0, handoverEndsAt: isInt(v.handoverEndsAt, 0, BIG) ? v.handoverEndsAt : 0,
-    finish: seatsList(v.finish), ranking: ranking && ranking.length === n ? ranking : null, winner: seatIdx(v.winner, n),
+    finish, ranking: ranking && ranking.length === n ? ranking : null, winner: seatIdx(v.winner, n),
     ready: v.ready === true, advice, players, events,
   };
 }
@@ -380,7 +383,7 @@ export function createGuest({ channel, name, resume, now }) {
   const guest = {
     onChange: null,
     status: 'joining',      // joining | lobby | table | refused | closed
-    reason: null,           // refuse reason, or 'host-left' / 'lost' once closed
+    reason: null,           // refuse reason, or 'host-left' / 'dropped' / 'timeout' / 'lost' / 'left' once closed
     id: null, secret: null, lobby: null, view: null, deal: 0, viewAt: 0, nack: null,
   };
   let lastHeard = now(), lastSent = now();
@@ -426,11 +429,11 @@ export function createGuest({ channel, name, resume, now }) {
       }
       changed();
     },
-    dropped() { end('closed', guest.status === 'joining' ? 'lost' : 'host-left'); },
+    dropped() { end('closed', guest.status === 'joining' ? 'lost' : 'dropped'); },
     pulse() {
       const t = now();
       if (guest.status === 'refused' || guest.status === 'closed') return;
-      if (t - lastHeard > LIMITS.silenceMs) { end('closed', 'host-left'); return; }
+      if (t - lastHeard > LIMITS.silenceMs) { end('closed', guest.status === 'joining' ? 'lost' : 'timeout'); return; }
       if (t - lastSent > LIMITS.pingMs) out('ping', {});
     },
     act(a) { const c = cleanAction(a); if (!c) return false; out('act', { a: c }); return true; },

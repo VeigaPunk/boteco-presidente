@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.net.Uri;
@@ -207,7 +208,7 @@ public final class MainActivity extends Activity {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
         } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, R.string.no_app, Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, HostBridge.localized(this).getString(R.string.no_app), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -216,7 +217,7 @@ public final class MainActivity extends Activity {
     }
 
     private void refuseInvite() {
-        Toast.makeText(this, R.string.bad_invite, Toast.LENGTH_LONG).show();
+        Toast.makeText(this, HostBridge.localized(this).getString(R.string.bad_invite), Toast.LENGTH_LONG).show();
     }
 
     @Override
@@ -240,11 +241,12 @@ public final class MainActivity extends Activity {
                 webView.loadUrl(pageUrl(room));
                 return;
             }
+            Context strings = HostBridge.localized(this);
             new AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.switch_title, room))
-                    .setMessage(R.string.switch_text)
-                    .setPositiveButton(R.string.switch_join, (d, w) -> { if (webView != null) webView.loadUrl(pageUrl(room)); })
-                    .setNegativeButton(R.string.switch_stay, null)
+                    .setTitle(strings.getString(R.string.switch_title, room))
+                    .setMessage(strings.getString(R.string.switch_text))
+                    .setPositiveButton(strings.getString(R.string.switch_join), (d, w) -> { if (webView != null) webView.loadUrl(pageUrl(room)); })
+                    .setNegativeButton(strings.getString(R.string.switch_stay), null)
                     .show();
         });
     }

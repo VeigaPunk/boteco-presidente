@@ -19,6 +19,10 @@ enum HostBridge {
               if (text === undefined || text === null || !handler) return;
               text = String(text);
               if (text) handler.postMessage(text.slice(0, \(maxShareChars)));
+            },
+            setLang: function (lang) {
+              if ((lang !== 'en' && lang !== 'pt') || !handler) return;
+              handler.postMessage({ setLang: lang });
             }
           });
           Object.defineProperty(window, 'BotecoHost', { value: host, enumerable: true, configurable: false, writable: false });
