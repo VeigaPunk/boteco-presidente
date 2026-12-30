@@ -1,0 +1,21 @@
+{
+  "tag": "v1.0.1",
+  "title": "Boteco Presidente 1.0.1",
+  "notes": "Instala por cima da versão anterior e mantém seus dados. Quem ficou na 1.0.0 continua jogando na mesma mesa.\n\n*It installs over the version before and keeps your data. Friends still on 1.0.0 can play at the same table.*\n\n## Novidades / What is new\n\n- Se a conexão cair, seu lugar fica guardado e **Tentar de novo** leva você de volta. *If your connection drops, your seat is kept and Try again takes you back.*\n- Em salas de cinco ou seis pessoas, **Distribuir** e **Sair** ficam sempre na tela. *In rooms of five or six, Deal and Leave always stay on the screen.*\n- Voltar durante uma conexão lenta não trava mais a tela de entrada. *Going back during a slow join no longer leaves the join screen switched off.*\n- Avisos e janelas do celular saem no idioma escolhido no jogo. *Notifications and dialogs of the phone use the language you chose in the game.*\n- As áreas de toque das músicas e do menu são maiores, e as descrições dos adversários ficam legíveis. *Touch areas of the music list and the menu are larger, and the opponents' descriptions stay readable.*\n- O teclado e o leitor de tela ficam dentro da janela aberta. *Keyboard and screen reader focus stays inside the open card.*\n\n## iPhone\n\n- Trocar de app logo depois de entrar não corta mais a entrada na mesa, o convidado volta ao lugar se o iOS reiniciar o jogo, e o teclado flutuante do iPad não encolhe mais a mesa. *Switching apps right after joining no longer cuts the join off, a guest returns to the seat if iOS restarts the game, and a floating keyboard on the iPad no longer shrinks the table.*\n\n`boteco-presidente-1.0.1.ipa` é a versão para iPhone e iPad, a partir do iOS 16.0. Instale com SideStore, AltStore ou Sideloadly, que assinam o app com o seu próprio Apple ID; com um Apple ID gratuito, é preciso renovar a cada 7 dias. Foi testada no simulador de iPhone, ainda não em um iPhone de verdade.\n\n*`boteco-presidente-1.0.1.ipa` is the iPhone and iPad version, for iOS 16.0 or later. Install it with SideStore, AltStore or Sideloadly, which sign it with your own Apple ID; with a free Apple ID it has to be refreshed every 7 days. It was tested on the iPhone simulator, not yet on a real iPhone.*\n\nSHA-256:\n- `boteco-presidente-1.0.1.apk`: `f9d0d36434bc03f4036c6799c18786722714c2c7007ee48d7c25011a30a0262e`\n- `boteco-presidente-1.0.1.ipa`: `0a8192ed13c583cdc98e1f78b87859dcb9ad7f16b9371a449b24fc344821c085`\n",
+  "files": [
+    {
+      "name": "boteco-presidente-1.0.1.apk",
+      "branch": "downloads",
+      "path": "boteco-presidente.apk",
+      "sha256": "f9d0d36434bc03f4036c6799c18786722714c2c7007ee48d7c25011a30a0262e"
+    }
+  ],
+  "ipas": [
+    {
+      "run": 52825265280,
+      "artifact": "boteco-presidente-ipa",
+      "name": "boteco-presidente-1.0.1.ipa",
+      "sha256": "0a8192ed13c583cdc98e1f78b87859dcb9ad7f16b9371a449b24fc344821c085"
+    }
+  ]
+}
