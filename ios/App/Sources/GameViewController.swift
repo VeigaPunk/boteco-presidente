@@ -6,9 +6,14 @@ import WebKit
 /// MainActivity. Invites open the join screen (asking first while a table or lobby is live), the page's room state is
 /// polled so a live table gets iOS's short background grace, and a crashed web content process starts over.
 final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, UIScrollViewDelegate {
-    /// Asked every two seconds: "kind code" (for example "host ABC234"), or "" when the page is not in a room.
+    /// Asked every two seconds: "kind code" (for example "host ABC234"), "pending" while a create or join awaits
+    /// src/net.js, or "" when the page is not in a room.
     private static let roomProbe = "(function(){try{var g=window.__omGame;if(!g)return '';"
-        + "var r=g.getRoom();return r.kind==='solo'?'':r.kind+' '+(r.code||'');}catch(e){return '';}})()"
+        + "var r=g.getRoom();if(r.pending)return 'pending';"
+        + "return r.kind==='solo'?'':r.kind+' '+(r.code||'');}catch(e){return '';}})()"
+    private static let pendingProbe = "pending"
+    /// Longer than src/net.js needs to finish (or give up on) opening or joining a room, like Android's SETTLE_MS.
+    private static let settleSeconds: TimeInterval = 90
     /// Android colour "night": behind the page until it paints.
     private static let night = UIColor(red: 0x0D / 255.0, green: 0x2A / 255.0, blue: 0x23 / 255.0, alpha: 1)
     /// The page's own letterbox colour, so the safe-area bands around the web view blend in.
@@ -42,7 +47,13 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private var roomWatchRunning = false
     /// The page's last room answer, "host CODE" / "guest CODE", or "" outside a room.
     private var room = ""
+    /// The page's last answer said a create or join is still awaiting src/net.js (getRoom().pending).
+    private var joining = false
     private var inBackground = false
+    /// End of a join's settle window in the background (Android's SETTLE_MS): until then a join with no room yet
+    /// keeps polling and a background task. Cleared as soon as a room opens, the join settles or the app returns.
+    private var settleUntil: Date?
+    private var settling: Bool { inBackground && (settleUntil.map { $0.timeIntervalSinceNow > 0 } ?? false) }
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
     /// The web view's bottom edge: the safe area's bottom, raised by the keyboard while one is up.
     private var keyboardConstraint: NSLayoutConstraint!
@@ -123,7 +134,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
            let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
            let window = view.window {
             let frame = view.convert(end, from: window.screen.coordinateSpace)
-            overlap = max(0, view.bounds.maxY - frame.minY)
+            // Only a keyboard touching the bottom edge shrinks the stage: an iPad floating keyboard can sit anywhere.
+            let touchesBottom = frame.maxY >= view.bounds.maxY - 1
+            overlap = touchesBottom ? max(0, view.bounds.maxY - frame.minY) : 0
         }
         let inset = overlap < Self.minKeyboardHeight ? 0 : max(0, overlap - view.safeAreaInsets.bottom)
         Log.debug("keyboard: \(note.name.rawValue) overlap \(Int(overlap)) -> inset \(Int(inset))")
@@ -270,6 +283,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func willEnterForeground() {
         inBackground = false
+        settleUntil = nil
         endBackgroundTask()
         updateRoomWatch()
         server.ensureRunning()
@@ -277,8 +291,12 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
 
     func didEnterBackground() {
         inBackground = true
-        if !room.isEmpty { beginBackgroundTask() }
+        if joining { armSettle() }
+        if !room.isEmpty || settling { beginBackgroundTask() }
         updateRoomWatch()
+        // A join tapped moments ago may not have reached the last two-second poll: ask once now, while iOS still
+        // lets us run the transition to background, so its settle window gets a background task and keeps polling.
+        probeRoom()
     }
 
     // MARK: - Invites
@@ -346,10 +364,10 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     // MARK: - Room watch (Android ROOM_PROBE + RoomService)
 
     /// Android asks the page every 2 s while the activity lives. Here the watch runs while the app is in front, and in
-    /// the background only while a room is live (so the background task ends with the room). It holds the
-    /// controller weakly and stops by itself when the controller goes.
+    /// the background only while a room is live or a join is settling (so the background task ends with them). It holds
+    /// the controller weakly and stops by itself when the controller goes.
     private func updateRoomWatch() {
-        let wanted = !inBackground || !room.isEmpty
+        let wanted = !inBackground || !room.isEmpty || settling
         guard wanted != roomWatchRunning else { return }
         roomWatchRunning = wanted
         roomWatch += 1
@@ -367,7 +385,9 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
     private func probeRoom() {
         guard loadedPort != nil else { return }
         webView.evaluateJavaScript(Self.roomProbe) { [weak self] result, _ in
-            self?.roomChanged(Self.validRoom(result as? String ?? ""))
+            let answer = result as? String ?? ""
+            let pending = answer == Self.pendingProbe
+            self?.roomChanged(pending ? "" : Self.validRoom(answer), pending: pending)
         }
     }
 
@@ -380,10 +400,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         return state
     }
 
-    private func roomChanged(_ state: String) {
-        guard state != room else { return }
+    private func roomChanged(_ state: String, pending: Bool) {
+        joining = pending
+        if inBackground && pending {
+            armSettle()
+        } else {
+            settleUntil = nil
+        }
         room = state
-        if room.isEmpty {
+        if room.isEmpty && !settling {
             endBackgroundTask()
         } else if inBackground {
             beginBackgroundTask()
@@ -391,13 +416,27 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         updateRoomWatch()
     }
 
+    /// Arms the background settle window once; its timer only acts if this same window is still armed.
+    private func armSettle() {
+        if let until = settleUntil, until.timeIntervalSinceNow > 0 { return }
+        let deadline = Date().addingTimeInterval(Self.settleSeconds)
+        settleUntil = deadline
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.settleSeconds) { [weak self] in
+            guard let self = self, self.settleUntil == deadline else { return }
+            self.settleUntil = nil
+            if self.room.isEmpty { self.endBackgroundTask() }
+            self.updateRoomWatch()
+        }
+    }
+
     /// iOS has no foreground-service equivalent of Android's RoomService: a background task only buys the short grace
     /// iOS gives an app that just left the screen (about 30 s at most, at the system's discretion). It keeps the host's
-    /// signalling socket and the WebRTC links up while the player sends the invite and comes straight back.
+    /// signalling socket and the WebRTC links up while the player sends the invite, or opens or joins a room right
+    /// after switching apps, and comes straight back.
     private func beginBackgroundTask() {
-        guard backgroundTask == .invalid, !room.isEmpty else { return }
+        guard backgroundTask == .invalid, !room.isEmpty || settling else { return }
         let parts = room.split(separator: " ")
-        let name = (parts.first == "host" ? "Hosting table " : "At table ") + (parts.last.map(String.init) ?? "")
+        let name = room.isEmpty ? "Joining table" : (parts.first == "host" ? "Hosting table " : "At table ") + (parts.last.map(String.init) ?? "")
         backgroundTask = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
             self?.endBackgroundTask()
         }
@@ -409,12 +448,15 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         backgroundTask = .invalid
     }
 
-    // MARK: - Share (window.BotecoHost.share)
+    // MARK: - BotecoHost bridge (window.BotecoHost.share and setLang)
 
     func didReceive(_ message: WKScriptMessage) {
-        guard message.name == HostBridge.messageName, message.frameInfo.isMainFrame,
-              let text = message.body as? String, !text.isEmpty
-        else { return }
+        guard message.name == HostBridge.messageName, message.frameInfo.isMainFrame else { return }
+        if let body = message.body as? [String: Any] {
+            if let lang = body["setLang"] as? String { Words.setLang(lang) }
+            return
+        }
+        guard let text = message.body as? String, !text.isEmpty else { return }
         share(String(text.prefix(HostBridge.maxShareChars)))
     }
 
@@ -545,7 +587,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKUIDele
         Log.notice("web: web content process terminated; reloading")
         loadedPort = nil
         pageReady = false
+        // A guest whose seat is still at the table rejoins it from localStorage when reloaded with ?room=CODE.
+        let parts = room.split(separator: " ")
+        if parts.count == 2, parts[0] == "guest", case .room(let code) = Invite.normalize(String(parts[1])) {
+            pendingRoom = code
+        }
         room = ""
+        joining = false
+        settleUntil = nil
         endBackgroundTask()
         updateRoomWatch()
         loadIfReady()

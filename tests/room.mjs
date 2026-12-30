@@ -1,7 +1,7 @@
 // The lobby protocol: a host and guests over in-memory channels, with a clock the test turns. Run: node tests/room.mjs
 import assert from 'node:assert/strict';
 import * as L from '../logic.js';
-import { createHost, createGuest, channelPair, parseRoomCode, cleanAction, sanitizeView, botsFor } from '../src/room.js';
+import { createHost, createGuest, channelPair, parseRoomCode, cleanAction, sanitizeView, botsFor, LIMITS } from '../src/room.js';
 const rng = seed => () => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return seed / 4294967296; };
 const flush = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 let t = 0, n = 0; const now = () => t;
@@ -21,9 +21,11 @@ host.deal(); await flush();
 ok('the table is dealt: three people and two computer players', bia.g.status === 'table' && bia.g.view.seats.length === 5);
 ok('names travel', bia.g.view.seats.map(s => s.name).slice(0, 3).join() === 'Ana,Bia,Caio');
 let left = false, back = null, leaks = 0, acted = 0;
+const samples = {};
 for (let k = 0; k < 30000 && host.state.phase !== 'over'; k++) {
   t += 100; host.pump(); await flush();
   host.act({ type: 'auto' }); if (host.state.phase === 'handover') host.act({ type: 'continue' });
+  samples[host.state.phase] ||= L.viewFor(host.state, bia.g.id);
   for (const p of [bia, back || caio]) {
     p.g.pulse(); const v = p.g.view;
     if (!v || p.g.status !== 'table') continue;
@@ -42,4 +44,24 @@ ok('actions are rebuilt from scratch', cleanAction({ type: 'play', cards: [1, 99
 ok('a hostile view is refused or cleaned', sanitizeView({}) === null && sanitizeView({ phase: 'playing', seats: [{}, {}, {}], plays: [{ cards: 'x' }], pile: { rank: 99 } }).pile === null);
 ok('codes are read from a bare code, a link and a pasted invitation', ['k7mp-2q', 'botecopresidente://join?room=K7MP2Q', 'Vem jogar! Código da sala: K7MP2Q'].every(x => parseRoomCode(x).code === 'K7MP2Q') && parseRoomCode('hello').error === 'format');
 ok('never fewer than three seats', botsFor(1, 0) === 2 && botsFor(2, 0) === 1 && botsFor(3, 0) === 0 && botsFor(4, 5) === 2);
+samples.over ||= L.viewFor(host.state, bia.g.id);
+ok('published views pass sanitizeView in every phase', ['playing', 'exchange', 'handover', 'over'].every(p => samples[p] && sanitizeView(samples[p])));
+ok('handover and over views need every seat in finish', [undefined, [], samples.handover.finish.slice(0, -1), samples.handover.finish.map(() => 0), [0, 1, 99, 2, 3]]
+  .every(f => sanitizeView({ ...samples.handover, finish: f }) === null && sanitizeView({ ...samples.over, finish: f }) === null));
+ok('over views need ranking to be a permutation of the seats', [null, undefined, [], samples.over.ranking.slice(0, -1), samples.over.ranking.map(() => 0)]
+  .every(r => sanitizeView({ ...samples.over, ranking: r }) === null) && sanitizeView({ ...samples.over, ranking: [...samples.over.ranking].reverse() }).ranking.length === samples.over.ranking.length);
+
+const closeReason = ({ phase = 'lobby', how, silent = 0 }) => {
+  let clock = 100;
+  const ch = { send() {}, close() {} };
+  const g = createGuest({ channel: ch, name: 'Teste', now: () => clock });
+  g.start();
+  if (phase !== 'joining') g.receive(JSON.stringify({ v: 1, t: 'welcome', id: 'p9', secret: 'sec' }));
+  clock += silent;
+  if (how === 'drop') g.dropped(); else if (how === 'pulse') g.pulse(); else g.receive(JSON.stringify({ v: 1, t: 'closed' }));
+  return g.reason;
+};
+ok('only an explicit close message is host-left', closeReason({ how: 'closed' }) === 'host-left' && closeReason({ phase: 'joining', how: 'closed' }) === 'host-left');
+ok('a dropped link after joining is dropped, before joining lost', closeReason({ how: 'drop' }) === 'dropped' && closeReason({ phase: 'joining', how: 'drop' }) === 'lost');
+ok('silence after joining is timeout, while joining lost', closeReason({ how: 'pulse', silent: LIMITS.silenceMs + 1 }) === 'timeout' && closeReason({ phase: 'joining', how: 'pulse', silent: LIMITS.silenceMs + 1 }) === 'lost');
 console.log(`${n} passed`);
